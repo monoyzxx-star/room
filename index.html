@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>빙글빙글 산책하는 방</title>
+<meta name="claude:search" content="3D 방 안에서 여성 캐릭터가 원을 그리며 끝없이 걷는 인터랙티브 웹페이지입니다. 화면을 돌려 보고, 걷는 속도와 시점을 바꿀 수 있습니다. Three.js walking loop room.">
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#221d26;color:#fff;font:14px system-ui,sans-serif}
+canvas{display:block;touch-action:none}
+#ui{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);width:min(92vw,420px);box-sizing:border-box;background:rgba(20,16,26,.75);border-radius:16px;padding:12px 14px;display:grid;gap:10px}
+.row{display:flex;gap:8px;align-items:center}
+button{flex:1;min-height:40px;border:0;border-radius:10px;background:#3d3548;color:#fff;font:inherit}
+button[aria-pressed="true"]{background:#f2b45a;color:#221d26;font-weight:600}
+input{flex:1}
+#err{position:fixed;top:20px;left:20px;right:20px}
+</style>
+</head>
+<body>
+<div id="err"></div>
+<div id="ui">
+  <div class="row">
+    <button data-view="free" aria-pressed="true">자유 시점</button>
+    <button data-view="follow" aria-pressed="false">따라가기</button>
+    <button data-view="top" aria-pressed="false">위에서</button>
+  </div>
+  <div class="row">
+    <label for="speed">속도</label>
+    <input id="speed" type="range" min="0.3" max="2" step="0.05" value="1">
+    <button id="pause" style="flex:0 0 90px">일시정지</button>
+  </div>
+</div>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+
+let renderer;
+try { renderer = new THREE.WebGLRenderer({antialias:true}); }
+catch(e) { document.getElementById('err').textContent = '이 브라우저에서는 3D(WebGL)를 표시할 수 없습니다.'; throw e; }
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.prepend(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#221d26');
+const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 100);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.enablePan = false;
+controls.minDistance = 3;
+controls.maxDistance = 22;
+controls.maxPolarAngle = Math.PI * 0.48;
+
+const mat = (color, roughness=0.8, extra={}) => new THREE.MeshStandardMaterial({color, roughness, ...extra});
+function add(parent, geo, material, x=0, y=0, z=0) {
+  const m = new THREE.Mesh(geo, material);
+  m.position.set(x,y,z);
+  m.castShadow = m.receiveShadow = true;
+  parent.add(m);
+  return m;
+}
+const box = (w,h,d) => new THREE.BoxGeometry(w,h,d);
+const cyl = (a,b,h,s=32) => new THREE.CylinderGeometry(a,b,h,s);
+const ball = r => new THREE.SphereGeometry(r,32,20);
+const capsule = (r,l) => new THREE.CapsuleGeometry(r,l,8,16);
+
+/* ---------- 방 ---------- */
+const woods = ['#a9754c','#b58156','#9d6b44'].map(c => mat(c,0.6));
+for (let i=0;i<20;i++) add(scene, box(0.395,0.1,8), woods[i%3], -3.8+i*0.4, -0.05, 0);
+
+// 벽은 안쪽 면만 그려서, 카메라 쪽 벽은 자동으로 투명해짐
+const wallMat = mat('#e8ddcf',0.95), skirt = mat('#f8f4ec');
+for (let i=0;i<4;i++) {
+  const g = new THREE.Group();
+  g.rotation.y = i*Math.PI/2;
+  scene.add(g);
+  add(g, new THREE.PlaneGeometry(8,3.4), wallMat, 0,1.7,-4).castShadow = false;
+  add(g, new THREE.PlaneGeometry(8,0.14), skirt, 0,0.07,-3.99).castShadow = false;
+  const deco = new THREE.Group(); g.add(deco); deco.position.z = -3.98;
+  const flat = (w,h,c,x,y,z=0,glow=false) => add(deco, new THREE.PlaneGeometry(w,h), glow ? new THREE.MeshBasicMaterial({color:c}) : mat(c), x,y,z);
+  if (i%2===0) { // 창문
+    flat(2.1,1.5,'#f8f4ec',0,1.9);
+    flat(1.94,1.34,'#8fc4e8',0,1.9,0.002,true);
+    flat(0.07,1.34,'#f8f4ec',0,1.9,0.004);
+    flat(1.94,0.07,'#f8f4ec',0,1.9,0.004);
+  } else {       // 액자
+    [['#d9785b',-1.1],['#4f7f78',0],['#e6b655',1.1]].forEach(([c,x]) => {
+      flat(0.8,1,'#4a3728',x,1.9); flat(0.68,0.88,c,x,1.9,0.002);
+    });
+  }
+}
+
+// 러그, 테이블, 꽃병
+add(scene, cyl(1.45,1.45,0.012,64), mat('#c8635a',1), 0,0.006,0);
+add(scene, cyl(1.15,1.15,0.014,64), mat('#efd9b4',1), 0,0.008,0);
+add(scene, cyl(0.55,0.55,0.06), mat('#5b4030',0.4), 0,0.48,0);
+add(scene, cyl(0.06,0.1,0.46), mat('#5b4030'), 0,0.23,0);
+add(scene, cyl(0.07,0.1,0.26), mat('#5f8fa8',0.25), 0,0.64,0);
+for (let i=0;i<5;i++) add(scene, ball(0.07), mat(['#f2a1b5','#f6d365','#ffffff'][i%3]), Math.cos(i*1.26)*0.09, 0.86+(i%2)*0.07, Math.sin(i*1.26)*0.09);
+
+// 소파
+const sofa = new THREE.Group(); sofa.position.set(0,0,-3.4); scene.add(sofa);
+const fab = mat('#557a73',1);
+add(sofa, box(2.4,0.35,0.85), fab, 0,0.25,0);
+add(sofa, box(2.4,0.7,0.22), fab, 0,0.65,-0.34);
+for (const x of [-1.28,1.28]) add(sofa, box(0.2,0.6,0.85), fab, x,0.38,0);
+for (const x of [-0.6,0.6]) add(sofa, box(1.12,0.16,0.66), mat('#6b938b',1), x,0.5,0.08);
+
+// 화분
+for (const [x,z] of [[-3.45,-3.45],[3.45,3.45]]) {
+  add(scene, cyl(0.28,0.2,0.45), mat('#c47a52'), x,0.22,z);
+  for (let i=0;i<9;i++) {
+    const leaf = add(scene, ball(0.2), mat(i%2?'#4d8a4f':'#64a15c'), x+Math.cos(i*2.4)*0.18, 0.65+i*0.09, z+Math.sin(i*2.4)*0.18);
+    leaf.scale.set(1,0.6,1);
+  }
+}
+// 책장
+const shelf = new THREE.Group(); shelf.position.set(-3.75,0,0.6); scene.add(shelf);
+for (const y of [0.05,0.55,1.05,1.55]) add(shelf, box(0.4,0.05,1.6), mat('#6d4c35'), 0,y,0);
+for (const z of [-0.8,0.8]) add(shelf, box(0.4,1.55,0.05), mat('#6d4c35'), 0,0.8,z);
+for (let row=0;row<3;row++) for (let i=0;i<13;i++) {
+  const h = 0.26+((i*7+row*3)%5)*0.035;
+  add(shelf, box(0.26,h,0.08), mat(['#d9785b','#e6b655','#5f8fa8','#8d6a9f','#efe3cc'][(i+row*2)%5]), 0,0.08+row*0.5+h/2,-0.68+i*0.1);
+}
+// 스탠드 조명
+add(scene, cyl(0.2,0.22,0.04), mat('#333'), 3.3,0.02,-3.3);
+add(scene, cyl(0.025,0.025,1.6), mat('#333'), 3.3,0.8,-3.3);
+add(scene, cyl(0.2,0.32,0.34), mat('#ffe3ac',0.8,{emissive:'#ffb955',emissiveIntensity:0.8}), 3.3,1.7,-3.3).castShadow = false;
+const lamp = new THREE.PointLight('#ffbb66', 8, 7); lamp.position.set(3.2,1.6,-3.2); scene.add(lamp);
+
+scene.add(new THREE.HemisphereLight('#fff5e8','#6b5560',1.5));
+const sun = new THREE.DirectionalLight('#fff0dc',1.8);
+sun.position.set(3,7,4);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048,2048);
+Object.assign(sun.shadow.camera, {left:-6,right:6,top:6,bottom:-6,near:1,far:18});
+sun.shadow.bias = -0.0005;
+scene.add(sun);
+
+/* ---------- 여성 캐릭터 (키 약 1.68m) ---------- */
+const skin = mat('#efc1a0',0.65), hair = mat('#3a2318',0.55), dress = mat('#d94f70',0.75), shoe = mat('#2d2430',0.35), dark = mat('#2a1a16',0.4);
+const woman = new THREE.Group(); scene.add(woman);
+const hips = new THREE.Group(); woman.add(hips);
+
+add(hips, ball(0.14), dress, 0,0.02,0).scale.set(1.1,0.8,0.82);
+const skirtMesh = add(hips, new THREE.CylinderGeometry(0.135,0.3,0.46,40,1,true), mat('#d94f70',0.75,{side:THREE.DoubleSide}), 0,-0.16,0);
+const torso = new THREE.Group(); hips.add(torso);
+add(torso, cyl(0.135,0.115,0.26), dress, 0,0.18,0).scale.z = 0.75;
+add(torso, ball(0.15), dress, 0,0.34,0).scale.set(1.05,0.95,0.75);
+add(torso, cyl(0.137,0.14,0.045), mat('#f6d365'), 0,0.07,0).scale.z = 0.78;
+add(torso, cyl(0.042,0.048,0.14), skin, 0,0.51,0);
+
+const head = new THREE.Group(); head.position.y = 0.66; torso.add(head);
+add(head, ball(0.12), skin).scale.set(0.95,1.08,0.98);
+add(head, new THREE.SphereGeometry(0.132,32,20,0,Math.PI*2,0,Math.PI*0.44), hair, 0,0.012,-0.008).rotation.x = -0.3;
+add(head, ball(0.128), hair, 0,0.0,-0.035).scale.set(1.05,1.1,0.9);
+const tail = new THREE.Group(); tail.position.set(0,-0.02,-0.1); head.add(tail);
+add(tail, capsule(0.085,0.24), hair, 0,-0.16,-0.01).scale.set(1.35,1,0.55);
+for (const x of [-0.042,0.042]) add(head, ball(0.013), dark, x,0.005,0.113);
+add(head, capsule(0.006,0.028), mat('#c4525a'), 0,-0.055,0.11).rotation.z = Math.PI/2;
+add(head, ball(0.014), skin, 0,-0.022,0.118);
+
+function makeLeg(x) {
+  const hip = new THREE.Group(); hip.position.set(x,0,0); hips.add(hip);
+  add(hip, capsule(0.062,0.32), skin, 0,-0.21,0);
+  const knee = new THREE.Group(); knee.position.y = -0.43; hip.add(knee);
+  add(knee, capsule(0.046,0.34), skin, 0,-0.2,0);
+  const ankle = new THREE.Group(); ankle.position.y = -0.42; knee.add(ankle);
+  add(ankle, capsule(0.048,0.12), shoe, 0,-0.025,0.055).rotation.x = Math.PI/2;
+  return {hip,knee,ankle};
+}
+function makeArm(side) {
+  const shoulder = new THREE.Group(); shoulder.position.set(side*0.185,0.39,0); shoulder.rotation.z = side*0.09; torso.add(shoulder);
+  add(shoulder, ball(0.055), dress);
+  add(shoulder, capsule(0.037,0.2), skin, 0,-0.13,0);
+  const elbow = new THREE.Group(); elbow.position.y = -0.27; shoulder.add(elbow);
+  add(elbow, capsule(0.03,0.2), skin, 0,-0.12,0);
+  add(elbow, ball(0.038), skin, 0,-0.27,0);
+  return {shoulder,elbow};
+}
+const legs = [makeLeg(-0.075), makeLeg(0.075)];
+const arms = [makeArm(-1), makeArm(1)];
+
+/* ---------- 움직임 ---------- */
+const R = 2.2, STRIDE = 1.4;
+let dist = 0, speed = 1, paused = false, view = 'free';
+
+function pose() {
+  const p = dist / STRIDE * Math.PI * 2;
+  const a = dist / R;
+  woman.position.set(Math.cos(a)*R, 0, Math.sin(a)*R);
+  woman.rotation.y = -a;
+  woman.rotation.z = 0;
+  hips.position.y = 0.90 - 0.032 + 0.032*Math.cos(2*p);
+  hips.rotation.y = 0.09*Math.sin(p);
+  torso.rotation.y = -0.16*Math.sin(p);
+  torso.rotation.x = 0.04;
+  legs.forEach((l,i) => {
+    const q = p + i*Math.PI;
+    l.hip.rotation.x = -0.4*Math.sin(q);
+    l.knee.rotation.x = 0.06 + 0.95*Math.pow(Math.max(0,Math.cos(q)),1.5);
+    l.ankle.rotation.x = -(l.hip.rotation.x + l.knee.rotation.x)*0.85;
+  });
+  arms.forEach((m,i) => {
+    const s = Math.sin(p + i*Math.PI);
+    m.shoulder.rotation.x = 0.38*s;
+    m.elbow.rotation.x = -0.25 + 0.15*s;
+  });
+  skirtMesh.scale.z = 1 + 0.16*Math.abs(Math.sin(p));
+  tail.rotation.x = 0.1 + 0.06*Math.cos(2*p);
+  tail.rotation.z = 0.08*Math.sin(p);
+}
+
+function setView(v) {
+  view = v;
+  document.querySelectorAll('[data-view]').forEach(b => b.setAttribute('aria-pressed', b.dataset.view===v));
+  controls.enabled = v==='free';
+  if (v==='free') {
+    const k = Math.max(1, 1.18/camera.aspect);
+    controls.target.set(0,0.8,0);
+    camera.position.set(4.6*k, 0.8+3.8*k, 6.4*k);
+  }
+}
+document.querySelectorAll('[data-view]').forEach(b => b.onclick = () => setView(b.dataset.view));
+document.getElementById('speed').oninput = e => speed = +e.target.value;
+document.getElementById('pause').onclick = e => { paused = !paused; e.target.textContent = paused ? '다시 걷기' : '일시정지'; };
+
+function resize() {
+  renderer.setSize(innerWidth, innerHeight);
+  camera.aspect = innerWidth/innerHeight;
+  camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize);
+resize(); setView('free');
+
+const clock = new THREE.Clock();
+renderer.setAnimationLoop(() => {
+  const dt = Math.min(clock.getDelta(), 0.05);
+  if (!paused) dist += dt * speed;
+  pose();
+  if (view==='free') controls.update();
+  else if (view==='follow') {
+    const a = dist/R, b = a - 1.05;
+    camera.position.set(Math.cos(b)*3.4, 2.1, Math.sin(b)*3.4);
+    camera.lookAt(woman.position.x, 0.95, woman.position.z);
+  } else {
+    camera.position.set(0, Math.max(9.5, 9.5/camera.aspect), 0.01);
+    camera.lookAt(0,0,0);
+  }
+  renderer.render(scene, camera);
+});
+</script>
+</body>
+</html>
